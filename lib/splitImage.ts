@@ -1,17 +1,10 @@
-// Image-to-pieces splitter helpers (grid maths + client-side canvas extraction)
+// Image-to-pieces splitter helpers: grid maths + image loading.
+// Piece shapes and canvas extraction live in lib/jigsawShapes.ts.
 
 export interface GridSize {
   rows: number;
   cols: number;
   count: number;
-}
-
-export interface SplitPiece {
-  row: number; // 0-based row index in the grid
-  col: number; // 0-based column index in the grid
-  dataUrl: string; // PNG data URL of the extracted piece
-  width: number;
-  height: number;
 }
 
 /**
@@ -73,15 +66,6 @@ export function computeGrid(targetCount: number, imageWidth: number, imageHeight
 }
 
 /**
- * Boundary position for grid line i of parts along an axis of length size.
- * Proportional rounding spreads remainder pixels across the pieces and the last
- * boundary lands exactly on size, so the pieces cover the full image.
- */
-function boundary(i: number, parts: number, size: number): number {
-  return Math.round((i * size) / parts);
-}
-
-/**
  * Load an image from a URL (e.g. an object URL) in the browser.
  */
 export function loadImage(src: string): Promise<HTMLImageElement> {
@@ -91,38 +75,4 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error('Could not load the image.'));
     img.src = src;
   });
-}
-
-/**
- * Cut an image into rows x cols plain rectangular pieces, each as a PNG data URL.
- *
- * TODO: v1 cuts plain rectangles only. Later, cut interlocking jigsaw shapes
- * (tabs / blanks) instead, describing each piece edge with EdgeType
- * ('flat' | 'tab' | 'blank') from lib/pieceAnalysis.ts so the matching engine
- * can score joins.
- */
-export function splitImage(image: HTMLImageElement, rows: number, cols: number): SplitPiece[] {
-  const w = image.naturalWidth || image.width;
-  const h = image.naturalHeight || image.height;
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas is not supported in this browser.');
-
-  const pieces: SplitPiece[] = [];
-  for (let row = 0; row < rows; row++) {
-    const y0 = boundary(row, rows, h);
-    const y1 = boundary(row + 1, rows, h);
-    for (let col = 0; col < cols; col++) {
-      const x0 = boundary(col, cols, w);
-      const x1 = boundary(col + 1, cols, w);
-      const pw = Math.max(1, x1 - x0);
-      const ph = Math.max(1, y1 - y0);
-      canvas.width = pw;
-      canvas.height = ph;
-      ctx.clearRect(0, 0, pw, ph);
-      ctx.drawImage(image, x0, y0, pw, ph, 0, 0, pw, ph);
-      pieces.push({ row, col, dataUrl: canvas.toDataURL('image/png'), width: pw, height: ph });
-    }
-  }
-  return pieces;
 }

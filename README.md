@@ -9,7 +9,7 @@ A tool to help solve jigsaw puzzles by analyzing piece shapes and colors from up
 - Suggest promising matches without brute-force search
 
 ## Tools
-- **Image splitter** ([/split](http://localhost:3000/split)): upload an image and break it into a chosen number of plain rectangular pieces (the grid is sized to the image's aspect ratio), then download each piece as a PNG. Interlocking tab/blank shapes are planned.
+- **Image splitter** ([/split](http://localhost:3000/split)): upload an image and break it into a chosen number of interlocking jigsaw pieces with smooth tab/blank edges (classic knob shapes drawn with cubic Bezier curves; the grid is sized to the image's aspect ratio). Download each piece as a transparent PNG, or view an assembled preview with the piece outlines drawn over the full image.
 
 ## Getting started
 ```bash
