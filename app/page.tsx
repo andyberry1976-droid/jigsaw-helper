@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 
 export default function Home() {
@@ -18,6 +19,12 @@ export default function Home() {
       <p>Upload a photo of your puzzle pieces. Analysis of shapes and colours coming next.</p>
 
       <input type="file" accept="image/*" onChange={handleUpload} />
+
+      <p>
+        <Link href="/split" style={{ color: '#0366d6' }}>
+          Try the image splitter: break a picture into a set number of pieces &rarr;
+        </Link>
+      </p>
 
       {imageUrl && (
         <div style={{ marginTop: '1.5rem' }}>
