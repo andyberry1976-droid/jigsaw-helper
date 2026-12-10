@@ -1,37 +1,34 @@
-'use client';
-
 import Link from 'next/link';
-import { useState } from 'react';
 
 export default function Home() {
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-
-  const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setImageUrl(URL.createObjectURL(file));
-    }
-  };
-
   return (
     <main style={{ padding: '2rem', maxWidth: 800, margin: '0 auto' }}>
       <h1>Jigsaw Helper</h1>
-      <p>Upload a photo of your puzzle pieces. Analysis of shapes and colours coming next.</p>
-
-      <input type="file" accept="image/*" onChange={handleUpload} />
-
       <p>
-        <Link href="/split" style={{ color: '#0366d6' }}>
-          Try the image splitter: break a picture into a set number of pieces &rarr;
-        </Link>
+        A jigsaw toolkit that runs in your browser: cut a picture into interlocking pieces, and let a matcher that
+        reads piece outlines and colours suggest which pieces belong together and put the puzzle back together.
       </p>
 
-      {imageUrl && (
-        <div style={{ marginTop: '1.5rem' }}>
-          <img src={imageUrl} alt="Uploaded pieces" style={{ maxWidth: '100%', border: '1px solid #ccc' }} />
-          <p style={{ color: '#666' }}>Piece detection and suggestion engine will appear here.</p>
-        </div>
-      )}
+      <ul style={{ lineHeight: 1.8 }}>
+        <li>
+          <Link href="/solve" style={{ color: '#0366d6' }}>
+            Puzzle solver demo
+          </Link>
+          : cut a picture, shuffle the pieces, and watch the matcher suggest neighbours and assemble the result,
+          with an accuracy score.
+        </li>
+        <li>
+          <Link href="/split" style={{ color: '#0366d6' }}>
+            Image splitter
+          </Link>
+          : break a picture into a chosen number of interlocking pieces and download them as transparent PNGs.
+        </li>
+      </ul>
+
+      <p style={{ color: '#666' }}>
+        The matcher works on piece images with a transparent background, such as the ones the splitter makes.
+        Photos of real puzzle pieces are not supported yet.
+      </p>
     </main>
   );
 }
