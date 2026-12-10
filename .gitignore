@@ -10,3 +10,6 @@ out/
 
 # env files
 .env*
+
+# test output
+coverage/
