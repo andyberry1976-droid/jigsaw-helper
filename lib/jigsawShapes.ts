@@ -29,11 +29,11 @@
 //    Whether an edge is a tab or a blank for a given piece depends on whether the
 //    knob bulges outward (tab) or inward (blank) for that piece.
 //
-// TODO: refine shapes - vary knob styles, add slight waviness to the straight
-// runs, and expose edge metadata (EdgeType 'flat' | 'tab' | 'blank' from
-// lib/pieceAnalysis.ts) per piece for the matching engine.
+// Each piece reports its own edge types ('flat' | 'tab' | 'blank', see lib/pieceAnalysis.ts)
+// so tests can compare them with what the image-based edge extraction finds.
 
 import type { EdgeType } from './pieceAnalysis';
+import type { PlainImage } from './pixels';
 
 type Pt = { x: number; y: number };
 
@@ -100,7 +100,9 @@ export interface EdgeGrid {
 export interface JigsawPiece {
   row: number; // 0-based
   col: number; // 0-based
-  dataUrl: string; // PNG with transparent background
+  dataUrl: string; // PNG with transparent background ('' when dataUrls is switched off)
+  /** Raw RGBA pixels of the piece, present when the cut was asked to capture them. */
+  image?: PlainImage;
   width: number; // exported canvas size (cell + margins)
   height: number;
   /** Edge types of this piece, clockwise from the top, from this piece's point of view. */
@@ -257,28 +259,47 @@ export function buildPiecePath(edges: EdgeGrid, g: Geometry, row: number, col: n
   return path;
 }
 
+export interface CutOptions {
+  /** Draw a thin dark outline on each piece (default true). Switch off before analysing pieces. */
+  outline?: boolean;
+  /** Random source for the knob directions (defaults to Math.random). */
+  random?: () => number;
+  /** Make canvases without the DOM, e.g. in Node tests. Defaults to document.createElement('canvas'). */
+  createCanvas?: (width: number, height: number) => HTMLCanvasElement;
+  /** Also return each piece's RGBA pixels (JigsawPiece.image). Default false. */
+  captureImageData?: boolean;
+  /** Produce PNG data URLs for the pieces and the preview (default true). */
+  dataUrls?: boolean;
+}
+
+function domCanvas(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
 /**
  * Cut an image into interlocking jigsaw pieces.
- * Each piece is exported as a PNG (transparent background) on a canvas sized to
- * its cell plus a TAB_MARGIN_RATIO margin on every side, so protruding tabs fit.
+ * Each piece is exported on a canvas sized to its cell plus a TAB_MARGIN_RATIO
+ * margin on every side, so protruding tabs fit, with a transparent background.
+ * The source can be an image or a canvas of size w x h.
  */
-export function splitIntoJigsawPieces(
-  image: HTMLImageElement,
+export function cutIntoJigsawPieces(
+  source: CanvasImageSource,
+  w: number,
+  h: number,
   rows: number,
   cols: number,
-  options: { outline?: boolean; random?: () => number } = {}
+  options: CutOptions = {}
 ): JigsawSplitResult {
   const outline = options.outline ?? true;
-  const w = image.naturalWidth || image.width;
-  const h = image.naturalHeight || image.height;
+  const makeCanvas = options.createCanvas ?? domCanvas;
+  const wantUrls = options.dataUrls ?? true;
   const g: Geometry = { xs: gridLines(cols, w), ys: gridLines(rows, h) };
   const edges = generateEdges(rows, cols, options.random);
 
   const pieces: JigsawPiece[] = [];
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas is not supported in this browser.');
-
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const { cell, types } = pieceEdges(edges, g, row, col);
@@ -286,8 +307,9 @@ export function splitIntoJigsawPieces(
       const marginY = cell.cellH * TAB_MARGIN_RATIO;
       const cw = Math.max(1, Math.ceil(cell.cellW + 2 * marginX));
       const ch = Math.max(1, Math.ceil(cell.cellH + 2 * marginY));
-      canvas.width = cw;
-      canvas.height = ch;
+      const canvas = makeCanvas(cw, ch);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas is not supported in this browser.');
       ctx.clearRect(0, 0, cw, ch);
 
       // Offset so the cell's top-left corner sits at (marginX, marginY) on the piece canvas.
@@ -297,7 +319,7 @@ export function splitIntoJigsawPieces(
       ctx.save();
       ctx.clip(path);
       // Draw the full image shifted so image pixel (0,0) lands at -offset.
-      ctx.drawImage(image, -offset.x, -offset.y, w, h);
+      ctx.drawImage(source, -offset.x, -offset.y, w, h);
       ctx.restore();
 
       if (outline) {
@@ -308,26 +330,52 @@ export function splitIntoJigsawPieces(
         ctx.restore();
       }
 
-      pieces.push({ row, col, dataUrl: canvas.toDataURL('image/png'), width: cw, height: ch, edges: types });
+      const piece: JigsawPiece = {
+        row,
+        col,
+        dataUrl: wantUrls ? canvas.toDataURL('image/png') : '',
+        width: cw,
+        height: ch,
+        edges: types,
+      };
+      if (options.captureImageData) {
+        const data = ctx.getImageData(0, 0, cw, ch);
+        piece.image = { width: cw, height: ch, data: new Uint8ClampedArray(data.data) };
+      }
+      pieces.push(piece);
     }
   }
 
   // Assembled preview: full image with every piece outline stroked on top.
-  const preview = document.createElement('canvas');
-  preview.width = w;
-  preview.height = h;
-  const pctx = preview.getContext('2d');
-  if (!pctx) throw new Error('Canvas is not supported in this browser.');
-  pctx.drawImage(image, 0, 0, w, h);
-  pctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-  pctx.lineWidth = Math.max(1.5, Math.min(w / cols, h / rows) * 0.012);
-  pctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
-  pctx.shadowBlur = pctx.lineWidth * 1.5;
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      pctx.stroke(buildPiecePath(edges, g, row, col));
+  let previewDataUrl = '';
+  if (wantUrls) {
+    const preview = makeCanvas(w, h);
+    const pctx = preview.getContext('2d');
+    if (!pctx) throw new Error('Canvas is not supported in this browser.');
+    pctx.drawImage(source, 0, 0, w, h);
+    pctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    pctx.lineWidth = Math.max(1.5, Math.min(w / cols, h / rows) * 0.012);
+    pctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    pctx.shadowBlur = pctx.lineWidth * 1.5;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        pctx.stroke(buildPiecePath(edges, g, row, col));
+      }
     }
+    previewDataUrl = preview.toDataURL('image/png');
   }
 
-  return { pieces, previewDataUrl: preview.toDataURL('image/png'), edges };
+  return { pieces, previewDataUrl, edges };
+}
+
+/** Browser convenience wrapper around cutIntoJigsawPieces for a loaded image element. */
+export function splitIntoJigsawPieces(
+  image: HTMLImageElement,
+  rows: number,
+  cols: number,
+  options: CutOptions = {}
+): JigsawSplitResult {
+  const w = image.naturalWidth || image.width;
+  const h = image.naturalHeight || image.height;
+  return cutIntoJigsawPieces(image, w, h, rows, cols, options);
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeGrid, loadImage, type GridSize } from '@/lib/splitImage';
 import { splitIntoJigsawPieces, type JigsawPiece } from '@/lib/jigsawShapes';
+import { seededRandom } from '@/lib/random';
 
 const PRESETS = [12, 24, 48, 100, 200, 300, 500];
 const MIN_PIECES = 1;
@@ -24,18 +25,6 @@ function shuffleArray<T>(items: T[]): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
-}
-
-// Small seeded PRNG (mulberry32) so "New random shapes" gives a fresh but stable layout.
-function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 export default function SplitPage() {
@@ -141,7 +130,10 @@ export default function SplitPage() {
       <h1>Image Splitter</h1>
       <p>
         Upload an image and choose how many interlocking jigsaw pieces to break it into. Each piece is a
-        transparent PNG you can download.
+        transparent PNG you can download.{' '}
+        <Link href="/solve" style={{ color: '#0366d6' }}>
+          Want to see the matcher put a cut puzzle back together? Try the solver &rarr;
+        </Link>
       </p>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem', alignItems: 'flex-start' }}>
@@ -251,12 +243,6 @@ export default function SplitPage() {
             </figure>
           )}
 
-          {/*
-            TODO: refine shapes - vary knob styles and add slight waviness to the
-            straight runs. Each piece already records its edge types (top / right /
-            bottom / left: EdgeType 'flat' | 'tab' | 'blank' from
-            lib/pieceAnalysis.ts) for the matching engine.
-          */}
           <div
             style={{
               display: 'grid',
